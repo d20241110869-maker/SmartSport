@@ -1,0 +1,71 @@
+<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SmartSport</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--ink:#0b1f3a;--mut:#5d6b82;--blue:#1769ff;--line:#dde3ec}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#07142a;--card:#0f2242;--ink:#eef3ff;--mut:#9fb0cc;--line:#213a63}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 Inter,sans-serif;background:var(--bg);color:var(--ink)}
+h1,h2,h3{font-family:'Barlow Condensed',sans-serif;margin:0 0 8px;line-height:1.05}h1{font-size:clamp(44px,9vw,84px)}h2{font-size:30px;margin-top:28px}h3{font-size:22px}
+.wrap{max-width:1040px;margin:auto;padding:16px}
+.hero{position:relative;overflow:hidden;background:#0b1f3a;color:#fff;border-radius:24px;padding:36px 24px}
+.hero:after{content:"";position:absolute;right:-90px;top:-40px;width:320px;height:320px;border:4px solid #1769ff;border-radius:50%;box-shadow:0 0 0 46px #1769ff22}
+.hero>*{position:relative;z-index:1}
+button,input,select{font:inherit;border-radius:10px;border:1px solid var(--line);padding:10px 14px;background:var(--card);color:var(--ink);max-width:100%}
+button{cursor:pointer;font-weight:600}.p{background:var(--blue);border-color:var(--blue);color:#fff}button:disabled{opacity:.4}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.ico{font-size:34px}.mut{color:var(--mut)}
+.ticket{display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap;border-left:8px solid var(--blue);margin-bottom:10px}
+.tag{font-weight:600}.pending{color:#e07b12}.approved,.returned{color:#16a36a}.collected{color:var(--blue)}.rejected,.cancelled,.late{color:#e0364c}
+.qr{background:#fff;padding:8px;width:106px;height:106px}
+#msg{position:fixed;bottom:16px;left:16px;right:16px;margin:auto;max-width:420px;background:#0b1f3a;color:#fff;padding:12px;border-radius:12px;border:1px solid #1769ff;display:none}
+</style></head><body><main class="wrap" id="app"></main><div id="msg" role="status"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const live=window.SB&&SB.url&&window.supabase, db=live?supabase.createClient(SB.url,SB.key):null;
+const $=s=>document.querySelector(s), esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const today=()=>new Date().toLocaleDateString('en-CA');
+const ICON={'Bola':'⚽','Raket & Jaring':'🏸','Latihan':'🏃','Gimnastik & Lain':'🤸'};
+const LABEL={pending:'Menunggu',approved:'Diluluskan',collected:'Sedang dipinjam',returned:'Dipulangkan',rejected:'Ditolak',cancelled:'Dibatalkan'};
+const demo=Object.entries({'Bola':'Bola sepak,Bola futsal,Bola tampar,Bola jaring,Bola keranjang,Bola ragbi,Bola baling,Bola sepak takraw,Bola ping pong,Bola lisut','Raket & Jaring':'Raket badminton,Bulu tangkis,Jaring badminton,Bet ping pong,Jaring ping pong,Raket tenis,Bola tenis,Jaring tenis','Latihan':'Kon latihan,Skitel,Tangga ketangkasan,Halangan mini,Tali skipping,Resistance band,Gelung rotan (hoop),Bola gimnastik,Tali tarik','Gimnastik & Lain':'Gelang gimnastik,Peti lombol,Bangku gimnastik,Tali gimnastik,Kayu hoki,Bola hoki,Kayu kriket,Bola kriket,Kayu golf,Bola golf'}).flatMap(([category,n])=>n.split(',').map(name=>({name,category,total:10}))).map((e,i)=>({...e,id:i+1}));
+let me=null,items=[],res=[],used={},cat='Semua',q='';
+let mem=[{id:'1',equipment_id:11,qty:2,due:today(),status:'pending',code:'DEMO1234',who:'Pelajar Demo'}];
+function say(t){const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(say.t);say.t=setTimeout(()=>m.style.display='none',3500)}
+async function load(){
+ if(!live){items=demo;res=me.role==='staff'?mem:mem.filter(r=>r.who===me.name);used={};mem.filter(r=>['pending','approved','collected'].includes(r.status)).forEach(r=>used[r.equipment_id]=(used[r.equipment_id]||0)+r.qty)}
+ else{const [a,b,c]=await Promise.all([db.from('equipment').select('*').order('id'),db.from('reservations').select('*,profiles(name)').order('created_at',{ascending:false}),db.rpc('stock')]);
+  const err=a.error||b.error||c.error;if(err)return say(err.message);
+  items=a.data;res=b.data.map(r=>({...r,who:r.profiles?.name||''}));used=Object.fromEntries(c.data.map(x=>[x.equipment_id,+x.used]))}
+ render()}
+function login(){$('#app').innerHTML=`<section class="hero"><h1>Tempah.<br>Ambil.<br>Main.</h1><p>SmartSport: pinjaman peralatan sukan universiti.</p></section>
+ <div class="card" style="max-width:420px;margin:20px auto"><h3>Log masuk</h3>${live?`<div class="row"><input id="em" type="email" placeholder="Emel"><input id="pw" type="password" placeholder="Kata laluan"></div><button class="p" onclick="signin()">Log masuk</button>`:`<p class="mut">Mod demo. Data hilang bila halaman dimuat semula.</p><div class="row"><button class="p" onclick="enter('student')">Masuk sebagai Pelajar</button><button onclick="enter('staff')">Masuk sebagai Staf</button></div>`}</div>`}
+function enter(role){me={role,name:role==='staff'?'Staf Sukan':'Pelajar Demo'};load()}
+async function profile(id){const {data,error}=await db.from('profiles').select('*').eq('id',id).single();if(error)return say(error.message);me=data;load()}
+async function signin(){const {data,error}=await db.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});if(error)return say(error.message);profile(data.user.id)}
+async function out(){if(live)await db.auth.signOut();me=null;login()}
+async function book(id){const qty=+$('#n'+id).value,due=$('#d'+id).value,it=items.find(i=>i.id===id);
+ if(!due||due<today())return say('Pilih tarikh pulang yang sah');
+ if(!Number.isInteger(qty)||qty<1||qty>Math.min(5,it.total-(used[id]||0)))return say('Kuantiti tidak sah (maksimum 5)');
+ if(live){const {error}=await db.rpc('book',{p_item:id,p_qty:qty,p_due:due});if(error)return say(error.message)}
+ else mem.unshift({id:String(Date.now()),equipment_id:id,qty,due,status:'pending',code:Math.random().toString(36).slice(2,10).toUpperCase(),who:me.name});
+ say('Tempahan dihantar');load()}
+async function move(id,status){if(live){const {error}=await db.rpc('set_status',{p_id:id,p_status:status});if(error)return say(error.message)}else mem.find(r=>r.id===id).status=status;say(LABEL[status]);load()}
+function ticket(r){const it=items.find(i=>i.id===r.equipment_id),late=r.status==='collected'&&r.due<today(),staff=me.role==='staff';
+ const b=(s,t,p)=>`<button class="${p?'p':''}" onclick="move('${r.id}','${s}')">${t}</button>`;
+ const act=staff?({pending:b('approved','Luluskan',1)+b('rejected','Tolak'),approved:b('collected','Sahkan ambil',1),collected:b('returned','Sahkan pulang',1)}[r.status]||''):r.status==='pending'?b('cancelled','Batalkan'):'';
+ return `<article class="card ticket" data-code="${r.code}"><div><h3>${esc(it.name)} × ${r.qty}</h3><div class="mut">${staff?esc(r.who)+', ':''}pulang ${r.due}, kod ${r.code}</div><div class="tag ${late?'late':r.status}">${late?'Lewat pulang':LABEL[r.status]}</div><div class="row">${act}</div></div>${!staff&&['approved','collected'].includes(r.status)?`<div class="qr" data-q="${r.code}"></div>`:''}</article>`}
+function cards(){$('#cat').innerHTML=items.filter(i=>(cat==='Semua'||i.category===cat)&&i.name.toLowerCase().includes(q.toLowerCase())).map(i=>{const left=i.total-(used[i.id]||0);
+ return `<div class="card"><div class="ico">${ICON[i.category]}</div><h3>${esc(i.name)}</h3><div class="${left?'approved':'late'}">${left} daripada ${i.total} tersedia</div>${me.role==='staff'?`<div class="row">Stok <input id="s${i.id}" type="number" min="0" value="${i.total}" style="width:80px"><button onclick="stockSave(${i.id})">Simpan</button></div>`:`<div class="row"><input id="n${i.id}" type="number" min="1" max="5" value="1" style="width:66px" aria-label="Kuantiti"><input id="d${i.id}" type="date" min="${today()}" value="${today()}" aria-label="Tarikh pulang"><button class="p" ${left?'':'disabled'} onclick="book(${i.id})">Tempah</button></div>`}</div>`}).join('')||'<p>Tiada peralatan dijumpai.</p>'}
+async function stockSave(id){const total=+$('#s'+id).value;if(!Number.isInteger(total)||total<(used[id]||0))return say('Stok tidak boleh kurang daripada yang ditempah');
+ if(live){const {error}=await db.from('equipment').update({total}).eq('id',id);if(error)return say(error.message)}else items.find(i=>i.id===id).total=total;say('Stok disimpan');load()}
+function find(v){document.querySelectorAll('.ticket').forEach(t=>t.hidden=!t.dataset.code.includes(v.trim().toUpperCase()))}
+function render(){const staff=me.role==='staff',n=s=>res.filter(r=>r.status===s).length;
+ $('#app').innerHTML=`<section class="hero"><h2 style="margin:0">Hai, ${esc(me.name)}</h2><p>${n('pending')} menunggu, ${n('collected')} sedang dipinjam, ${res.filter(r=>r.status==='collected'&&r.due<today()).length} lewat</p><button onclick="out()">Log keluar</button></section>
+ <h2>${staff?'Urus tempahan':'Tempahan saya'}</h2>${staff?'<div class="row"><input placeholder="Taip kod tempahan" oninput="find(this.value)"></div>':''}${res.map(ticket).join('')||'<p class="mut">Belum ada tempahan. Pilih peralatan di bawah.</p>'}
+ <h2>Peralatan</h2><div class="row"><input placeholder="Cari peralatan" value="${esc(q)}" oninput="q=this.value;cards()">${['Semua',...Object.keys(ICON)].map(c=>`<button class="${c===cat?'p':''}" onclick="cat='${c}';render()">${c}</button>`).join('')}</div><div class="grid" id="cat"></div>`;
+ cards();document.querySelectorAll('.qr').forEach(e=>window.QRCode&&new QRCode(e,{text:e.dataset.q,width:90,height:90}))}
+login();if(live)db.auth.getSession().then(({data})=>data.session&&profile(data.session.user.id));
+</script></body></html>
